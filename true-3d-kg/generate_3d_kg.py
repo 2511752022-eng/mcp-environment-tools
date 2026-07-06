@@ -62,13 +62,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .legend-item {{ display: flex; align-items: center; gap: 8px; margin: 4px 0; }}
   .legend-color {{ width: 10px; height: 10px; border-radius: 50%; display: inline-block; }}
   .label {{
-    color: #fff; font-size: 11px; font-weight: 500;
-    text-shadow: 0 0 6px rgba(0,0,0,0.9), 0 0 12px rgba(0,0,0,0.7);
+    color: #fff; font-size: 14px; font-weight: 600;
+    text-shadow: 0 0 8px rgba(0,0,0,1), 0 0 16px rgba(0,0,0,0.8);
     pointer-events: none; white-space: nowrap;
-    padding: 2px 6px; border-radius: 4px;
-    background: rgba(0,0,0,0.35); backdrop-filter: blur(2px);
+    padding: 4px 10px; border-radius: 6px;
+    background: rgba(0,0,0,0.6); backdrop-filter: blur(4px);
+    border: 1px solid rgba(255,255,255,0.15);
   }}
-  .label-highlight {{ color: #ff0; background: rgba(0,0,0,0.55); font-size: 13px; }}
+  .label-highlight {{ color: #ff0; background: rgba(0,0,0,0.8); font-size: 16px; }}
 </style>
 </head>
 <body>
