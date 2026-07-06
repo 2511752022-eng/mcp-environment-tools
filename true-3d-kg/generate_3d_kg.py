@@ -86,7 +86,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 {{
   "imports": {{
     "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+    "three-fallback": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons-fallback/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
   }}
 }}
 </script>
@@ -751,6 +753,7 @@ def main():
         f.write(html)
 
     abs_path = os.path.abspath(args.output)
+    sys.stdout.reconfigure(errors="replace")
     print(f"\n✅ 3D Knowledge Graph generated: {abs_path}")
     print(f"   Nodes: {len(nodes)}, Edges: {len(edges)}")
     print(f"   Z-dimension: {args.z_dimension}")

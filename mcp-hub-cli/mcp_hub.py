@@ -38,13 +38,22 @@ def _run(cmd: List[str], cwd: Optional[Path] = None, timeout: int = 300,
          capture: bool = True, shell: bool = False) -> Tuple[int, str, str]:
     """执行命令并返回 (retcode, stdout, stderr)。"""
     try:
+        # Windows 中文路径: 设置编码避免 GBK 崩溃
+        enc = "utf-8"
+        startupinfo = None
+        if _on_windows():
+            startupinfo = subprocess.STARTUPINFO()
+            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         p = subprocess.run(
             cmd,
             cwd=str(cwd) if cwd else None,
             capture_output=capture,
             text=True,
+            encoding=enc,
+            errors='replace',
             timeout=timeout,
             shell=shell,
+            startupinfo=startupinfo,
         )
         return p.returncode, p.stdout or "", p.stderr or ""
     except subprocess.TimeoutExpired:
@@ -273,7 +282,7 @@ def _find_binaries(repo_path: Path, patterns: List[str]) -> List[Path]:
                     # Windows: .exe / .cmd / .bat
                     # Linux/macOS: 可执行位
                     if _on_windows():
-                        if f.suffix.lower() in (".exe", ".cmd", ".bat", ".ps1"):
+                        if f.suffix.lower() in (".exe", ".cmd", ".bat"):
                             found.append(f.relative_to(repo_path))
                     else:
                         st = f.stat()
@@ -447,7 +456,6 @@ def _force_rmtree(path: Path):
     shutil.rmtree(str(path), ignore_errors=True)
     if path.exists():
         # 终极手段 retry
-        import time
         time.sleep(0.5)
         shutil.rmtree(str(path), ignore_errors=True)
 
@@ -481,7 +489,7 @@ def _find_entry_binary(name: str) -> Optional[Path]:
     if not target_dir.exists():
         return None
     # 优先级: .exe > .cmd > .bat > .js > .py > 其他
-    for ext in (".exe", ".cmd", ".bat", ".ps1"):
+    for ext in (".exe", ".cmd", ".bat"):
         for f in target_dir.iterdir():
             if f.suffix.lower() == ext and _is_binary_candidate(f):
                 return f

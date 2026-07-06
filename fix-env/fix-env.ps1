@@ -30,7 +30,7 @@ function Add-Report {
     $script:report.Add([PSCustomObject]@{Category=$Category;Check=$Check;Status=$Status;Detail=$Detail})
 }
 
-function Has-Chinese([string]$s) { $s -match '[一-鿿]' }
+function Has-Chinese([string]$s) { $s -match '[一-鿿㐀-䶿]' }
 
 function Get-8dot3Path([string]$Path) {
     try {
@@ -144,9 +144,11 @@ function Fix-PathEntries {
     Write-WARN "发现 $cnt 个中文路径条目"
 
     if ($FixAll) {
-        $env:PATH = $newPath -join ';'
+        $uniquePath = @()
+        foreach ($p in $newPath) { if ($p -and $p -notin $uniquePath) { $uniquePath += $p } }
+        $env:PATH = $uniquePath -join ';'
         [Environment]::SetEnvironmentVariable("PATH", $env:PATH, "User")
-        Add-Report "PATH" "修复" "FIXED" "已用 8.3 短路径替换"
+        Add-Report "PATH" "修复" "FIXED" "已用 8.3 短路径替换 (去重后 $($uniquePath.Count) 条)"
         Write-FIX "已用 8.3 短路径替换 $cnt 个条目"
     }
 }
