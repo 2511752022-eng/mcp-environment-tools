@@ -97,6 +97,13 @@ import * as THREE from 'three';
 import {{ OrbitControls }} from 'three/addons/controls/OrbitControls.js';
 import {{ CSS2DRenderer, CSS2DObject }} from 'three/addons/renderers/CSS2DRenderer.js';
 
+let CSS2D_AVAILABLE = true;
+// Fallback when CDN doesn't serve CSS2DRenderer
+if (typeof CSS2DRenderer === 'undefined') {{
+    CSS2D_AVAILABLE = false;
+    console.warn('CSS2DRenderer not available, using canvas text labels');
+}}
+
 // ── Graph Data ────────────────────────────────
 const NODES = {nodes_json};
 const EDGES = {edges_json};
@@ -195,6 +202,7 @@ NODES.forEach((n, idx) => {{
     mesh = new THREE.Mesh(geom, mat);
     mesh.position.set(n.x, n.y, n.z);
     mesh.userData.idx = idx;
+    mesh.userData.nodeId = n.id;
     mesh.userData.origColor = color;
     mesh.userData.highlighted = false;
     scene.add(mesh);
@@ -213,14 +221,51 @@ NODES.forEach((n, idx) => {{
     ring.lookAt(camera.position);
     mesh.add(ring);
 
-    // Label
-    const div = document.createElement('div');
-    div.className = 'label';
-    div.textContent = n.label || n.id;
-    div.dataset.idx = idx;
-    const label = new CSS2DObject(div);
-    label.position.set(0, size * 0.7 + 0.4, 0);
-    mesh.add(label);
+    // Label — Canvas Sprite (works without CSS2DRenderer)
+    const labelCanvas = document.createElement('canvas');
+    labelCanvas.width = 512;
+    labelCanvas.height = 128;
+    const lctx = labelCanvas.getContext('2d');
+    // Dark rounded background
+    lctx.fillStyle = 'rgba(0,0,0,0.7)';
+    lctx.shadowColor = 'rgba(0,0,0,0.9)';
+    lctx.shadowBlur = 10;
+    const r = 12;
+    const w = 512, h = 128;
+    lctx.beginPath();
+    lctx.moveTo(r, 0); lctx.lineTo(w - r, 0); lctx.quadraticCurveTo(w, 0, w, r);
+    lctx.lineTo(w, h - r); lctx.quadraticCurveTo(w, h, w - r, h);
+    lctx.lineTo(r, h); lctx.quadraticCurveTo(0, h, 0, h - r);
+    lctx.lineTo(0, r); lctx.quadraticCurveTo(0, 0, r, 0);
+    lctx.closePath();
+    lctx.fill();
+    // White border
+    lctx.strokeStyle = 'rgba(255,255,255,0.3)';
+    lctx.lineWidth = 2;
+    lctx.stroke();
+    // Text
+    lctx.shadowColor = 'rgba(0,0,0,0.9)';
+    lctx.shadowBlur = 8;
+    lctx.fillStyle = '#ffffff';
+    lctx.font = 'bold 36px Arial, sans-serif';
+    lctx.textAlign = 'center';
+    lctx.textBaseline = 'middle';
+    lctx.fillText(n.label || n.id, 256, 64);
+    const labelTexture = new THREE.CanvasTexture(labelCanvas);
+    labelTexture.needsUpdate = true;
+    const labelMat = new THREE.SpriteMaterial({{
+        map: labelTexture,
+        transparent: true,
+        depthWrite: false,
+        depthTest: false,
+        sizeAttenuation: true,
+    }});
+    const labelSprite = new THREE.Sprite(labelMat);
+    labelSprite.scale.set(size * 5, size * 1.2, 1);
+    labelSprite.position.set(0, size * 1.2 + 1.2, 0);
+    mesh.add(labelSprite);
+    mesh.userData.origLabelScale = new THREE.Vector2(size * 5, size * 1.2);
+    nodeLabels.set(n.id, labelSprite);
 
     // Glow sprite
     const spriteMap = (() => {{
@@ -471,10 +516,11 @@ renderer.domElement.addEventListener('mousemove', (event) => {{
         mat.emissive.copy(hoveredMesh.userData.origColor.clone().multiplyScalar(0.08));
         mat.emissiveIntensity = 0.3;
         mat.needsUpdate = true;
-        // Reset label
-        const labelObj = hoveredMesh.children.find(c => c.isCSS2DObject);
-        if (labelObj) {{
-            labelObj.element.className = 'label';
+        // Reset label sprite
+        const labelSprite = nodeLabels.get(hoveredMesh.userData.nodeId);
+        if (labelSprite) {{
+            labelSprite.scale.set(hoveredMesh.userData.origLabelScale.x,
+                                  hoveredMesh.userData.origLabelScale.y, 1);
         }}
         hoveredMesh = null;
         document.body.style.cursor = 'default';
@@ -488,9 +534,11 @@ renderer.domElement.addEventListener('mousemove', (event) => {{
             mat.emissive.copy(new THREE.Color(0xffff88));
             mat.emissiveIntensity = 0.8;
             mat.needsUpdate = true;
-            const labelObj = obj.children.find(c => c.isCSS2DObject);
-            if (labelObj) {{
-                labelObj.element.className = 'label label-highlight';
+            const labelSprite = nodeLabels.get(obj.userData.nodeId);
+            if (labelSprite) {{
+                labelSprite.scale.set(
+                    obj.userData.origLabelScale.x * 1.3,
+                    obj.userData.origLabelScale.y * 1.3, 1);
             }}
             document.body.style.cursor = 'pointer';
         }}
