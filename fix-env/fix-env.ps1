@@ -203,19 +203,19 @@ function Fix-GitSSH {
         Add-Report "GIT" "SSH config" "WARN" "不存在"
         Write-WARN "SSH config 不存在"
         if ($FixAll) {
-@" 
+            @"
 Host github.com
   HostName github.com
   User git
-  IdentityFile ~\.ssh\id_ed25519
+  IdentityFile ~/.ssh/id_ed25519
   StrictHostKeyChecking no
 
 Host gitlab.com
   HostName gitlab.com
   User git
-  IdentityFile ~\.ssh\id_ed25519
+  IdentityFile ~/.ssh/id_ed25519
   StrictHostKeyChecking no
-"@ | Out-File -FilePath "$sshDir\config" -Encoding ASCII
+"@ | Out-File -FilePath "$sshDir\config" -Encoding ASCII -NoNewline
             Add-Report "GIT" "SSH config" "FIXED" "已创建"
             Write-FIX "SSH config 已创建"
         }
