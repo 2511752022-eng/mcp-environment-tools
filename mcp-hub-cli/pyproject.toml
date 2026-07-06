@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mcp-hub"
+version = "1.0.0"
+description = "MCP 插件的 Git-based 包管理器 — 一条命令全自动安装/管理"
+authors = [{name = "mcp-hub"}]
+license = {text = "MIT"}
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pyyaml>=6.0",
+]
+
+[project.scripts]
+mcp-hub = "mcp_hub:main"
