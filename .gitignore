@@ -10,3 +10,4 @@ Thumbs.db
 work/
 *.html
 !graph.json
+!true-3d-kg/*.html

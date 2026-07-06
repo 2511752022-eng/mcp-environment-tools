@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Knowledge Graph</title>
+<style>
+  body { margin: 0; overflow: hidden; font-family: 'Segoe UI', Arial, sans-serif; background: #0a0a1a; }
+  #info {
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+    color: rgba(255,255,255,0.6); font-size: 13px;
+    pointer-events: none; z-index: 10;
+    background: rgba(10,10,30,0.7); padding: 6px 18px; border-radius: 20px;
+    backdrop-filter: blur(4px); border: 1px solid rgba(255,255,255,0.08);
+  }
+  #controls {
+    position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+    z-index: 10; display: flex; gap: 10px; align-items: center;
+    background: rgba(10,10,30,0.75); padding: 10px 20px; border-radius: 12px;
+    backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.08);
+  }
+  #controls label { color: #aaa; font-size: 12px; cursor: pointer; user-select: none; }
+  #controls input[type="checkbox"] { cursor: pointer; }
+  #stats {
+    position: absolute; bottom: 80px; left: 50%; transform: translateX(-50%);
+    color: rgba(255,255,255,0.35); font-size: 11px; z-index: 10;
+    pointer-events: none; text-align: center;
+  }
+  .legend {
+    position: absolute; top: 60px; right: 16px; z-index: 10;
+    background: rgba(10,10,30,0.75); padding: 10px 14px; border-radius: 10px;
+    backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.08);
+    font-size: 12px; color: #ccc;
+  }
+  .legend-item { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+  .legend-color { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .label {
+    color: #fff; font-size: 14px; font-weight: 600;
+    text-shadow: 0 0 8px rgba(0,0,0,1), 0 0 16px rgba(0,0,0,0.8);
+    pointer-events: none; white-space: nowrap;
+    padding: 4px 10px; border-radius: 6px;
+    background: rgba(0,0,0,0.6); backdrop-filter: blur(4px);
+    border: 1px solid rgba(255,255,255,0.15);
+  }
+  .label-highlight { color: #ff0; background: rgba(0,0,0,0.8); font-size: 16px; }
+</style>
+</head>
+<body>
+<div id="info">3D Knowledge Graph — drag to orbit · scroll to zoom · hover to highlight</div>
+<div class="legend" id="legend"></div>
+<div id="stats"></div>
+<div id="controls">
+  <label><input type="checkbox" id="chkRotate" checked> Auto-rotate</label>
+  <label style="margin-left:10px;color:#888;font-size:11px;">
+    Nodes: 28 &middot; Edges: 33
+  </label>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+let CSS2D_AVAILABLE = true;
+// Fallback when CDN doesn't serve CSS2DRenderer
+if (typeof CSS2DRenderer === 'undefined') {
+    CSS2D_AVAILABLE = false;
+    console.warn('CSS2DRenderer not available, using canvas text labels');
+}
+
+// ── Graph Data ────────────────────────────────
+const NODES = [
+  {
+    "id": "zookeeper-12",
+    "label": "Zookeeper 12",
+    "category": "Systems",
+    "shape": "sphere",
+    "size": 0.6244980251754453,
+    "x": 1.4479,
+    "y": -5.6186,
+    "z": -6.802
+  },
+  {
+    "id": "zookeeper-54",
+    "label": "Zookeeper 54",
+    "category": "Systems",
+    "shape": "sphere",
+    "size": 0.6792557579952907,
+    "x": -4.473,
+    "y": 1.0712,
+    "z": -7.0519
+  },
+  {
+    "id": "elasticsearch-20",
+    "label": "Elasticsearch 20",
+    "category": "Data",
+    "shape": "sphere",
+    "size": 0.738997746538984,
+    "x": -4.555,
+    "y": 3.1619,
+    "z": -5.5031
+  },
+  {
+    "id": "ids-6",
+    "label": "IDS 6",
+    "category": "Security",
+    "shape": "sphere",
+    "size": 0.7317618657011979,
+    "x": 3.6757,
+    "y": 0.4347,
+    "z": -5.0787
+  },
+  {
+    "id": "waf-74",
+    "label": "WAF 74",
+    "category": "Security",
+    "shape": "sphere",
+    "size": 0.7421270884060588,
+    "x": -4.9234,
+    "y": -5.1653,
+    "z": -3.4665
+  },
+  {
+    "id": "bert-36",
+    "label": "BERT 36",
+    "category": "AI/ML",
+    "shape": "sphere",
+    "size": 0.6807281253834205,
+    "x": -0.7454,
+    "y": 4.0093,
+    "z": -4.2913
+  },
+  {
+    "id": "kubernetes-78",
+    "label": "Kubernetes 78",
+    "category": "Systems",
+    "shape": "sphere",
+    "size": 0.7958093402546381,
+    "x": 2.1597,
+    "y": 0.4097,
+    "z": -3.5418
+  },
+  {
+    "id": "zookeeper-29",
+    "label": "Zookeeper 29",
+    "category": "Systems",
+    "shape": "sphere",
+    "size": 0.7220183203084858,
+    "x": 2.9538,
+    "y": 4.1142,
+    "z": -3.8129
+  },
+  {
+    "id": "quic-9",
+    "label": "QUIC 9",
+    "category": "Network",
+    "shape": "cube",
+    "size": 0.5582527604242657,
+    "x": -4.6243,
+    "y": 5.3149,
+    "z": -3.1274
+  },
+  {
+    "id": "kafka-19",
+    "label": "Kafka 19",
+    "category": "Systems",
+    "shape": "cube",
+    "size": 0.7591291534409909,
+    "x": -3.7619,
+    "y": -3.0405,
+    "z": -2.8546
+  },
+  {
+    "id": "mpls-29",
+    "label": "MPLS 29",
+    "category": "Network",
+    "shape": "sphere",
+    "size": 0.46113652773930447,
+    "x": 7.9572,
+    "y": -4.34,
+    "z": -0.9469
+  },
+  {
+    "id": "coding-77",
+    "label": "Coding 77",
+    "category": "Theory",
+    "shape": "sphere",
+    "size": 0.6721133641026074,
+    "x": -6.9836,
+    "y": -1.4206,
+    "z": -1.1984
+  },
+  {
+    "id": "clip-97",
+    "label": "CLIP 97",
+    "category": "AI/ML",
+    "shape": "cube",
+    "size": 0.40129812644069174,
+    "x": -3.7308,
+    "y": 1.6915,
+    "z": -1.0528
+  },
+  {
+    "id": "hadoop-65",
+    "label": "Hadoop 65",
+    "category": "Systems",
+    "shape": "sphere",
+    "size": 0.46113570741985394,
+    "x": 4.1914,
+    "y": 0.0922,
+    "z": -0.0527
+  },
+  {
+    "id": "probability-68",
+    "label": "Probability 68",
+    "category": "Theory",
+    "shape": "sphere",
+    "size": 0.7514887511292737,
+    "x": 6.6959,
+    "y": 1.1873,
+    "z": -1.1644
+  },
+  {
+    "id": "cassandra-8",
+    "label": "Cassandra 8",
+    "category": "Data",
+    "shape": "sphere",
+    "size": 0.7911937974709338,
+    "x": -4.1461,
+    "y": 0.8083,
+    "z": 1.1243
+  },
+  {
+    "id": "zerotrust-17",
+    "label": "ZeroTrust 17",
+    "category": "Security",
+    "shape": "cube",
+    "size": 0.7857451624029821,
+    "x": 2.556,
+    "y": 5.3622,
+    "z": 0.9402
+  },
+  {
+    "id": "firewall-92",
+    "label": "Firewall 92",
+    "category": "Security",
+    "shape": "cube",
+    "size": 0.4484016783473063,
+    "x": -3.0125,
+    "y": 5.9418,
+    "z": 1.1
+  },
+  {
+    "id": "information-44",
+    "label": "Information 44",
+    "category": "Theory",
+    "shape": "sphere",
+    "size": 0.49157671352446175,
+    "x": -7.6635,
+    "y": 0.6471,
+    "z": 0.2359
+  },
+  {
+    "id": "attention-10",
+    "label": "Attention 10",
+    "category": "AI/ML",
+    "shape": "cube",
+    "size": 0.49719889695828984,
+    "x": 0.2265,
+    "y": -2.6583,
+    "z": 2.2606
+  },
+  {
+    "id": "sdn-25",
+    "label": "SDN 25",
+    "category": "Network",
+    "shape": "sphere",
+    "size": 0.6693458189173207,
+    "x": -6.4908,
+    "y": 1.9078,
+    "z": 2.3047
+  },
+  {
+    "id": "kubernetes-8",
+    "label": "Kubernetes 8",
+    "category": "Systems",
+    "shape": "sphere",
+    "size": 0.6145143015641378,
+    "x": -1.5581,
+    "y": -1.9284,
+    "z": 2.246
+  },
+  {
+    "id": "coding-24",
+    "label": "Coding 24",
+    "category": "Theory",
+    "shape": "sphere",
+    "size": 0.42023533180995254,
+    "x": -3.5433,
+    "y": -3.0023,
+    "z": 3.258
+  },
+  {
+    "id": "oauth-12",
+    "label": "OAuth 12",
+    "category": "Security",
+    "shape": "sphere",
+    "size": 0.7458601576120862,
+    "x": 6.8219,
+    "y": 4.1843,
+    "z": 3.8141
+  },
+  {
+    "id": "rnn-49",
+    "label": "RNN 49",
+    "category": "AI/ML",
+    "shape": "sphere",
+    "size": 0.5692029943960653,
+    "x": -7.9655,
+    "y": -1.3149,
+    "z": 5.1411
+  },
+  {
+    "id": "zookeeper-85",
+    "label": "Zookeeper 85",
+    "category": "Systems",
+    "shape": "sphere",
+    "size": 0.6991902241516257,
+    "x": 3.4945,
+    "y": -4.1424,
+    "z": 6.1204
+  },
+  {
+    "id": "transformer-75",
+    "label": "Transformer 75",
+    "category": "AI/ML",
+    "shape": "sphere",
+    "size": 0.7405370181376486,
+    "x": -0.3714,
+    "y": 5.0326,
+    "z": 3.8135
+  },
+  {
+    "id": "diffusion-9",
+    "label": "Diffusion 9",
+    "category": "AI/ML",
+    "shape": "sphere",
+    "size": 0.6315676230028843,
+    "x": 2.8034,
+    "y": -3.1776,
+    "z": 6.7423
+  }
+];
+const EDGES = [
+  {
+    "source": "elasticsearch-20",
+    "target": "hadoop-65",
+    "weight": 0.76,
+    "color": "#49c2ca",
+    "label": "0.8"
+  },
+  {
+    "source": "information-44",
+    "target": "zerotrust-17",
+    "weight": 0.52,
+    "color": "#badace",
+    "label": "0.5"
+  },
+  {
+    "source": "quic-9",
+    "target": "kubernetes-78",
+    "weight": 0.77,
+    "color": "#a6dbb5",
+    "label": "0.8"
+  },
+  {
+    "source": "mpls-29",
+    "target": "zookeeper-29",
+    "weight": 0.49,
+    "color": "#a6dbb5",
+    "label": "0.5"
+  },
+  {
+    "source": "waf-74",
+    "target": "kubernetes-8",
+    "weight": 0.75,
+    "color": "#72cdbc",
+    "label": "0.8"
+  },
+  {
+    "source": "probability-68",
+    "target": "mpls-29",
+    "weight": 0.95,
+    "color": "#efe8c8",
+    "label": "1.0"
+  },
+  {
+    "source": "elasticsearch-20",
+    "target": "zookeeper-12",
+    "weight": 0.62,
+    "color": "#49c2ca",
+    "label": "0.6"
+  },
+  {
+    "source": "information-44",
+    "target": "ids-6",
+    "weight": 0.35,
+    "color": "#badace",
+    "label": "0.4"
+  },
+  {
+    "source": "kubernetes-78",
+    "target": "zerotrust-17",
+    "weight": 0.49,
+    "color": "#72cdbc",
+    "label": "0.5"
+  },
+  {
+    "source": "coding-77",
+    "target": "elasticsearch-20",
+    "weight": 0.92,
+    "color": "#92cedd",
+    "label": "0.9"
+  },
+  {
+    "source": "coding-77",
+    "target": "kafka-19",
+    "weight": 0.41,
+    "color": "#96d9d6",
+    "label": "0.4"
+  },
+  {
+    "source": "transformer-75",
+    "target": "firewall-92",
+    "weight": 0.79,
+    "color": "#ca9c8f",
+    "label": "0.8"
+  },
+  {
+    "source": "attention-10",
+    "target": "zookeeper-85",
+    "weight": 0.76,
+    "color": "#a69c97",
+    "label": "0.8"
+  },
+  {
+    "source": "zookeeper-12",
+    "target": "kubernetes-8",
+    "weight": 0.87,
+    "color": "#4ecdc4",
+    "label": "0.9"
+  },
+  {
+    "source": "kafka-19",
+    "target": "kubernetes-8",
+    "weight": 0.37,
+    "color": "#4ecdc4",
+    "label": "0.4"
+  },
+  {
+    "source": "waf-74",
+    "target": "quic-9",
+    "weight": 0.38,
+    "color": "#cadcad",
+    "label": "0.4"
+  },
+  {
+    "source": "ids-6",
+    "target": "oauth-12",
+    "weight": 0.69,
+    "color": "#96ceb4",
+    "label": "0.7"
+  },
+  {
+    "source": "quic-9",
+    "target": "kafka-19",
+    "weight": 0.72,
+    "color": "#a6dbb5",
+    "label": "0.7"
+  },
+  {
+    "source": "coding-24",
+    "target": "mpls-29",
+    "weight": 0.44,
+    "color": "#efe8c8",
+    "label": "0.4"
+  },
+  {
+    "source": "sdn-25",
+    "target": "diffusion-9",
+    "weight": 0.48,
+    "color": "#ffaa89",
+    "label": "0.5"
+  },
+  {
+    "source": "cassandra-8",
+    "target": "quic-9",
+    "weight": 0.93,
+    "color": "#a2d0bc",
+    "label": "0.9"
+  },
+  {
+    "source": "diffusion-9",
+    "target": "zookeeper-54",
+    "weight": 0.36,
+    "color": "#a69c97",
+    "label": "0.4"
+  },
+  {
+    "source": "hadoop-65",
+    "target": "transformer-75",
+    "weight": 0.49,
+    "color": "#a69c97",
+    "label": "0.5"
+  },
+  {
+    "source": "zookeeper-12",
+    "target": "mpls-29",
+    "weight": 0.84,
+    "color": "#a6dbb5",
+    "label": "0.8"
+  },
+  {
+    "source": "sdn-25",
+    "target": "quic-9",
+    "weight": 0.41,
+    "color": "#ffeaa7",
+    "label": "0.4"
+  },
+  {
+    "source": "probability-68",
+    "target": "firewall-92",
+    "weight": 0.79,
+    "color": "#badace",
+    "label": "0.8"
+  },
+  {
+    "source": "firewall-92",
+    "target": "zookeeper-12",
+    "weight": 0.38,
+    "color": "#72cdbc",
+    "label": "0.4"
+  },
+  {
+    "source": "coding-24",
+    "target": "waf-74",
+    "weight": 0.68,
+    "color": "#badace",
+    "label": "0.7"
+  },
+  {
+    "source": "transformer-75",
+    "target": "coding-77",
+    "weight": 0.71,
+    "color": "#efa8aa",
+    "label": "0.7"
+  },
+  {
+    "source": "waf-74",
+    "target": "hadoop-65",
+    "weight": 0.39,
+    "color": "#72cdbc",
+    "label": "0.4"
+  },
+  {
+    "source": "zookeeper-85",
+    "target": "diffusion-9",
+    "weight": 0.33,
+    "color": "#a69c97",
+    "label": "0.3"
+  },
+  {
+    "source": "coding-77",
+    "target": "kubernetes-78",
+    "weight": 0.78,
+    "color": "#96d9d6",
+    "label": "0.8"
+  },
+  {
+    "source": "kubernetes-8",
+    "target": "ids-6",
+    "weight": 0.55,
+    "color": "#72cdbc",
+    "label": "0.5"
+  }
+];
+const CATEGORIES = ["AI/ML", "Data", "Network", "Security", "Systems", "Theory"];
+const CAT_COLORS = {"AI/ML": "#ff6b6b", "Theory": "#dfe6e9", "Data": "#45b7d1", "Network": "#ffeaa7", "Security": "#96ceb4", "Systems": "#4ecdc4"};
+const Z_DIMENSION = 'time';
+
+// ── Layout Params ─────────────────────────────
+const SPRING_K        = 0.08;
+const REPULSION_K     = 20.0;
+const GRAVITY_K       = 0.02;
+const DAMPING         = 0.02;
+const CENTER_GRAVITY  = 0.01;
+
+// ── Scene Setup ───────────────────────────────
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a0a1a);
+
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
+camera.position.set(20, 15, 25);
+camera.lookAt(0, 0, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = false;
+document.body.appendChild(renderer.domElement);
+
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.setSize(window.innerWidth, window.innerHeight);
+labelRenderer.domElement.style.position = 'absolute';
+labelRenderer.domElement.style.top = '0px';
+labelRenderer.domElement.style.left = '0px';
+labelRenderer.domElement.style.pointerEvents = 'none';
+document.body.appendChild(labelRenderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 1.8;
+controls.minDistance = 5;
+controls.maxDistance = 80;
+
+// ── Lights ────────────────────────────────────
+const ambient = new THREE.AmbientLight(0x404060, 0.6);
+scene.add(ambient);
+
+const dirLight = new THREE.DirectionalLight(0xffffff, 1.8);
+dirLight.position.set(10, 20, 10);
+scene.add(dirLight);
+
+const fillLight = new THREE.DirectionalLight(0x8888ff, 0.5);
+fillLight.position.set(-10, 0, -10);
+scene.add(fillLight);
+
+const backLight = new THREE.DirectionalLight(0x4488ff, 0.3);
+backLight.position.set(-5, -5, -15);
+scene.add(backLight);
+
+// ── Stars background ──────────────────────────
+const starsGeo = new THREE.BufferGeometry();
+const starCount = 2000;
+const starPos = new Float32Array(starCount * 3);
+for (let i = 0; i < starCount * 3; i++) {
+    starPos[i] = (Math.random() - 0.5) * 400;
+}
+starsGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+const starsMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.25, transparent: true, opacity: 0.6 });
+const stars = new THREE.Points(starsGeo, starsMat);
+scene.add(stars);
+
+// ── Build Nodes ───────────────────────────────
+const nodeObjects = new Map();
+const nodeMeshes = new Map();
+const nodeLabels = new Map();
+
+NODES.forEach((n, idx) => {
+    const color = new THREE.Color(CAT_COLORS[n.category] || '#888888');
+    const size = n.size || 0.6;
+
+    let geom, mesh;
+    if (n.shape === 'cube') {
+        geom = new THREE.BoxGeometry(size, size, size);
+    } else {
+        geom = new THREE.SphereGeometry(size * 0.5, 24, 24);
+    }
+
+    const mat = new THREE.MeshStandardMaterial({
+        color: color,
+        roughness: 0.3,
+        metalness: 0.1,
+        emissive: color.clone().multiplyScalar(0.08),
+        emissiveIntensity: 0.3,
+    });
+    mesh = new THREE.Mesh(geom, mat);
+    mesh.position.set(n.x, n.y, n.z);
+    mesh.userData.idx = idx;
+    mesh.userData.nodeId = n.id;
+    mesh.userData.origColor = color;
+    mesh.userData.highlighted = false;
+    scene.add(mesh);
+
+    // Glow ring underneath
+    const ringGeo = new THREE.RingGeometry(size * 0.35, size * 0.55, 32);
+    const ringMat = new THREE.MeshBasicMaterial({
+        color: color,
+        transparent: true,
+        opacity: 0.15,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+    });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.position.set(n.x, n.y - size * 0.2, n.z);
+    ring.lookAt(camera.position);
+    mesh.add(ring);
+
+    // Label — Canvas Sprite (works without CSS2DRenderer)
+    const labelCanvas = document.createElement('canvas');
+    labelCanvas.width = 512;
+    labelCanvas.height = 128;
+    const lctx = labelCanvas.getContext('2d');
+    // Dark rounded background
+    lctx.fillStyle = 'rgba(0,0,0,0.7)';
+    lctx.shadowColor = 'rgba(0,0,0,0.9)';
+    lctx.shadowBlur = 10;
+    const r = 12;
+    const w = 512, h = 128;
+    lctx.beginPath();
+    lctx.moveTo(r, 0); lctx.lineTo(w - r, 0); lctx.quadraticCurveTo(w, 0, w, r);
+    lctx.lineTo(w, h - r); lctx.quadraticCurveTo(w, h, w - r, h);
+    lctx.lineTo(r, h); lctx.quadraticCurveTo(0, h, 0, h - r);
+    lctx.lineTo(0, r); lctx.quadraticCurveTo(0, 0, r, 0);
+    lctx.closePath();
+    lctx.fill();
+    // White border
+    lctx.strokeStyle = 'rgba(255,255,255,0.3)';
+    lctx.lineWidth = 2;
+    lctx.stroke();
+    // Text
+    lctx.shadowColor = 'rgba(0,0,0,0.9)';
+    lctx.shadowBlur = 8;
+    lctx.fillStyle = '#ffffff';
+    lctx.font = 'bold 36px Arial, sans-serif';
+    lctx.textAlign = 'center';
+    lctx.textBaseline = 'middle';
+    lctx.fillText(n.label || n.id, 256, 64);
+    const labelTexture = new THREE.CanvasTexture(labelCanvas);
+    labelTexture.needsUpdate = true;
+    const labelMat = new THREE.SpriteMaterial({
+        map: labelTexture,
+        transparent: true,
+        depthWrite: false,
+        depthTest: false,
+        sizeAttenuation: true,
+    });
+    const labelSprite = new THREE.Sprite(labelMat);
+    labelSprite.scale.set(size * 5, size * 1.2, 1);
+    labelSprite.position.set(0, size * 1.2 + 1.2, 0);
+    mesh.add(labelSprite);
+    mesh.userData.origLabelScale = new THREE.Vector2(size * 5, size * 1.2);
+    nodeLabels.set(n.id, labelSprite);
+
+    // Glow sprite
+    const spriteMap = (() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 128;
+        canvas.height = 128;
+        const ctx = canvas.getContext('2d');
+        const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+        gradient.addColorStop(0, `rgba(${color.r*255|0},${color.g*255|0},${color.b*255|0},0.3)`);
+        gradient.addColorStop(0.4, `rgba(${color.r*255|0},${color.g*255|0},${color.b*255|0},0.08)`);
+        gradient.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, 128, 128);
+        return new THREE.CanvasTexture(canvas);
+    })();
+    const spriteMat = new THREE.SpriteMaterial({ map: spriteMap, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    const sprite = new THREE.Sprite(spriteMat);
+    sprite.scale.set(size * 4, size * 4, 1);
+    sprite.position.set(0, 0, 0);
+    mesh.add(sprite);
+
+    nodeObjects.set(n.id, mesh);
+    nodeMeshes.set(n.id, mesh);
+    nodeLabels.set(n.id, label);
+});
+
+// ── Build Edges ───────────────────────────────
+const edgeGroup = new THREE.Group();
+scene.add(edgeGroup);
+
+EDGES.forEach(e => {
+    const src = nodeObjects.get(e.source);
+    const tgt = nodeObjects.get(e.target);
+    if (!src || !tgt) return;
+
+    const p1 = src.position.clone();
+    const p2 = tgt.position.clone();
+    const mid = p1.clone().add(p2).multiplyScalar(0.5);
+    const dir = p2.clone().sub(p1);
+    const len = dir.length();
+    if (len < 0.001) return;
+
+    const color = new THREE.Color(e.color || '#446688');
+    const weight = e.weight || 1;
+    const radius = 0.015 + weight * 0.025;
+
+    // Use cylinder for edges (thicker = higher weight)
+    const cylGeo = new THREE.CylinderGeometry(radius, radius, len, 6, 1);
+    const cylMat = new THREE.MeshStandardMaterial({
+        color: color,
+        transparent: true,
+        opacity: 0.5 + weight * 0.3,
+        roughness: 0.5,
+        metalness: 0.1,
+    });
+    const cyl = new THREE.Mesh(cylGeo, cylMat);
+    cyl.position.copy(mid);
+
+    // Orient cylinder along dir
+    const up = new THREE.Vector3(0, 1, 0);
+    const quat = new THREE.Quaternion().setFromUnitVectors(up, dir.clone().normalize());
+    cyl.quaternion.copy(quat);
+
+    edgeGroup.add(cyl);
+
+    // Glow line inside cylinder (thin line for visual direction)
+    const lineMat = new THREE.LineBasicMaterial({
+        color: color,
+        transparent: true,
+        opacity: 0.15 + weight * 0.2,
+    });
+    const lineGeo = new THREE.BufferGeometry().setFromPoints([p1, p2]);
+    const line = new THREE.Line(lineGeo, lineMat);
+    edgeGroup.add(line);
+});
+
+// ── Floor Grid ───────────────────────────────
+const gridHelper = new THREE.GridHelper(40, 20, 0x334466, 0x223355);
+gridHelper.position.y = -6;
+scene.add(gridHelper);
+
+// Subtle axis indicator
+const axesHelper = new THREE.AxesHelper(3);
+axesHelper.position.set(-12, -5.5, -12);
+scene.add(axesHelper);
+
+// ── Force Simulation ──────────────────────────
+// We do a fixed number of iterations on load (no real-time tick)
+function runForceLayout(iterations) {
+    const nodes = NODES;
+    const edges = EDGES;
+
+    for (let iter = 0; iter < iterations; iter++) {
+        // Forces
+        const forces = nodes.map(() => new THREE.Vector3(0, 0, 0));
+
+        // Spring force (edges pull nodes together)
+        edges.forEach(e => {
+            const i = nodes.findIndex(n => n.id === e.source);
+            const j = nodes.findIndex(n => n.id === e.target);
+            if (i < 0 || j < 0) return;
+            const dx = nodes[j].x - nodes[i].x;
+            const dy = nodes[j].y - nodes[i].y;
+            const dz = nodes[j].z - nodes[i].z;
+            const dist = Math.sqrt(dx*dx + dy*dy + dz*dz) || 0.001;
+            const force = SPRING_K * (dist - 3.0);
+            const fx = (dx / dist) * force;
+            const fy = (dy / dist) * force;
+            const fz = (dz / dist) * force;
+            forces[i].x += fx; forces[i].y += fy; forces[i].z += fz;
+            forces[j].x -= fx; forces[j].y -= fy; forces[j].z -= fz;
+        });
+
+        // Repulsion (all node pairs)
+        for (let i = 0; i < nodes.length; i++) {
+            for (let j = i+1; j < nodes.length; j++) {
+                const dx = nodes[j].x - nodes[i].x;
+                const dy = nodes[j].y - nodes[i].y;
+                const dz = nodes[j].z - nodes[i].z;
+                const dist = Math.sqrt(dx*dx + dy*dy + dz*dz) || 0.001;
+                const force = REPULSION_K / (dist * dist + 0.1);
+                const fx = (dx / dist) * force;
+                const fy = (dy / dist) * force;
+                const fz = (dz / dist) * force;
+                forces[i].x -= fx; forces[i].y -= fy; forces[i].z -= fz;
+                forces[j].x += fx; forces[j].y += fy; forces[j].z += fz;
+            }
+        }
+
+        // Center gravity
+        nodes.forEach((n, i) => {
+            forces[i].x -= n.x * CENTER_GRAVITY;
+            forces[i].y -= n.y * CENTER_GRAVITY;
+            forces[i].z -= n.z * CENTER_GRAVITY;
+        });
+
+        // Z-dimension specific gravity
+        if (Z_DIMENSION === 'time') {
+            // Keep z values clustered near original timeline positions
+            forces.forEach((f, i) => {
+                f.z -= (nodes[i].z - nodes[i]._z_orig) * 0.01;
+            });
+        }
+
+        // Apply
+        nodes.forEach((n, i) => {
+            n.vx = (n.vx || 0) + forces[i].x * DAMPING;
+            n.vy = (n.vy || 0) + forces[i].y * DAMPING;
+            n.vz = (n.vz || 0) + forces[i].z * DAMPING;
+            n.vx *= (1 - DAMPING * 0.5);
+            n.vy *= (1 - DAMPING * 0.5);
+            n.vz *= (1 - DAMPING * 0.5);
+            n.x += n.vx;
+            n.y += n.vy;
+            n.z += n.vz;
+        });
+    }
+
+    // Update meshes
+    nodes.forEach(n => {
+        const mesh = nodeObjects.get(n.id);
+        if (mesh) {
+            mesh.position.set(n.x, n.y, n.z);
+        }
+    });
+    rebuildEdges();
+}
+
+function rebuildEdges() {
+    // Remove old edges
+    while(edgeGroup.children.length > 0) {
+        const child = edgeGroup.children[0];
+        child.geometry?.dispose();
+        child.material?.dispose();
+        edgeGroup.remove(child);
+    }
+
+    EDGES.forEach(e => {
+        const src = nodeObjects.get(e.source);
+        const tgt = nodeObjects.get(e.target);
+        if (!src || !tgt) return;
+
+        const p1 = src.position.clone();
+        const p2 = tgt.position.clone();
+        const mid = p1.clone().add(p2).multiplyScalar(0.5);
+        const dir = p2.clone().sub(p1);
+        const len = dir.length();
+        if (len < 0.001) return;
+
+        const color = new THREE.Color(e.color || '#446688');
+        const weight = e.weight || 1;
+        const radius = 0.015 + weight * 0.025;
+
+        const cylGeo = new THREE.CylinderGeometry(radius, radius, len, 6, 1);
+        const cylMat = new THREE.MeshStandardMaterial({
+            color: color,
+            transparent: true,
+            opacity: 0.5 + weight * 0.3,
+            roughness: 0.5,
+            metalness: 0.1,
+        });
+        const cyl = new THREE.Mesh(cylGeo, cylMat);
+        cyl.position.copy(mid);
+        const up = new THREE.Vector3(0, 1, 0);
+        const quat = new THREE.Quaternion().setFromUnitVectors(up, dir.clone().normalize());
+        cyl.quaternion.copy(quat);
+        edgeGroup.add(cyl);
+
+        const lineMat = new THREE.LineBasicMaterial({
+            color: color,
+            transparent: true,
+            opacity: 0.15 + weight * 0.2,
+        });
+        const lineGeo = new THREE.BufferGeometry().setFromPoints([p1, p2]);
+        const line = new THREE.Line(lineGeo, lineMat);
+        edgeGroup.add(line);
+    });
+}
+
+// Run force layout
+runForceLayout(60);
+
+// ── Legend ────────────────────────────────────
+const legendEl = document.getElementById('legend');
+let legendHTML = '';
+for (const [cat, color] of Object.entries(CAT_COLORS)) {
+    legendHTML += `<div class="legend-item"><span class="legend-color" style="background:${color}"></span>${cat}</div>`;
+}
+legendEl.innerHTML = legendHTML;
+
+// ── Hover Highlighting ────────────────────────
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+let hoveredMesh = null;
+
+const allMeshes = Array.from(nodeMeshes.values());
+
+renderer.domElement.addEventListener('mousemove', (event) => {
+    mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+    mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+    raycaster.setFromCamera(mouse, camera);
+    const intersects = raycaster.intersectObjects(allMeshes);
+
+    // Reset previous
+    if (hoveredMesh) {
+        const mat = hoveredMesh.material;
+        mat.emissive.copy(hoveredMesh.userData.origColor.clone().multiplyScalar(0.08));
+        mat.emissiveIntensity = 0.3;
+        mat.needsUpdate = true;
+        // Reset label sprite
+        const labelSprite = nodeLabels.get(hoveredMesh.userData.nodeId);
+        if (labelSprite) {
+            labelSprite.scale.set(hoveredMesh.userData.origLabelScale.x,
+                                  hoveredMesh.userData.origLabelScale.y, 1);
+        }
+        hoveredMesh = null;
+        document.body.style.cursor = 'default';
+    }
+
+    if (intersects.length > 0) {
+        const obj = intersects[0].object;
+        if (obj.userData.idx !== undefined) {
+            hoveredMesh = obj;
+            const mat = obj.material;
+            mat.emissive.copy(new THREE.Color(0xffff88));
+            mat.emissiveIntensity = 0.8;
+            mat.needsUpdate = true;
+            const labelSprite = nodeLabels.get(obj.userData.nodeId);
+            if (labelSprite) {
+                labelSprite.scale.set(
+                    obj.userData.origLabelScale.x * 1.3,
+                    obj.userData.origLabelScale.y * 1.3, 1);
+            }
+            document.body.style.cursor = 'pointer';
+        }
+    }
+});
+
+// ── Auto-rotate toggle ────────────────────────
+document.getElementById('chkRotate').addEventListener('change', (e) => {
+    controls.autoRotate = e.target.checked;
+});
+
+// ── Resize ────────────────────────────────────
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    labelRenderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ── Animation Loop ────────────────────────────
+const statsEl = document.getElementById('stats');
+
+function animate() {
+    requestAnimationFrame(animate);
+
+    // Gentle star rotation
+    stars.rotation.y += 0.0001;
+
+    controls.update();
+
+    // Update stats
+    const pos = camera.position;
+    statsEl.textContent = `Camera: (${pos.x.toFixed(1)}, ${pos.y.toFixed(1)}, ${pos.z.toFixed(1)})`;
+
+    renderer.render(scene, camera);
+    labelRenderer.render(scene, camera);
+}
+
+animate();
+</script>
+</body>
+</html>
